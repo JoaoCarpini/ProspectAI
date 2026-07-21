@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from app.db.database import Base
 from datetime import datetime
 
+
 class Plan(Base):
     __tablename__ = "plans"
 
@@ -28,3 +29,7 @@ class User(Base):
     created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
 
     plan = relationship("Plan", back_populates="users")
+    searches = relationship("Search", back_populates="user")
+    user_companies = relationship("UserCompany", back_populates="user")
+    notes = relationship("Note", back_populates="user")
+    consumptions = relationship("Consumption", back_populates="user")
