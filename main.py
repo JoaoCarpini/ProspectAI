@@ -1,13 +1,11 @@
 from fastapi import FastAPI
+from app.api.routes import auth
 
-app = FastAPI()
+app = FastAPI(title="Prospect IA", version="1.0.0")
+
+app.include_router(auth.router, prefix="/auth", tags=["auth"])
 
 
 @app.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-
-@app.get("/hello/{name}")
-async def say_hello(name: str):
-    return {"message": f"Hello {name}"}
+def root():
+    return {"message": "Prospect IA API"}
