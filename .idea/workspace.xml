@@ -2,7 +2,8 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="6b7a3a29-10ec-4833-8045-22881442da2f" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/app/services/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/app/services/.gitignore" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/services/analysis.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/services/analysis.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -77,7 +78,7 @@
       <updated>1782939833475</updated>
       <workItem from="1782939834484" duration="1000" />
       <workItem from="1784751059905" duration="895000" />
-      <workItem from="1784915360542" duration="4473000" />
+      <workItem from="1784915360542" duration="5435000" />
     </task>
     <servers />
   </component>

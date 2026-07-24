@@ -12,7 +12,9 @@ async def analyze_company(company: dict) -> dict:
     prompt = f"""
 Você é um especialista em análise de potencial comercial de empresas para agências de marketing e software houses.
 
-Analise a seguinte empresa e gere um diagnóstico completo:
+Antes de analisar, pesquise na web sobre esta empresa para enriquecer sua análise com dados reais.
+
+Analise a seguinte empresa:
 
 **Nome:** {company.get('name')}
 **Segmento:** {company.get('segment')}
@@ -21,7 +23,7 @@ Analise a seguinte empresa e gere um diagnóstico completo:
 **Telefone:** {company.get('phone') or 'Não informado'}
 **Instagram:** {company.get('instagram') or 'Não informado'}
 
-Com base nessas informações, gere uma análise com os seguintes scores de 0 a 100:
+Pesquise sobre a empresa na web e gere uma análise com os seguintes scores de 0 a 100:
 
 - **digital_score**: presença digital geral
 - **technology_score**: uso aparente de tecnologia e sistemas
@@ -55,26 +57,49 @@ Responda APENAS em JSON válido, sem markdown, sem texto extra, no seguinte form
 }}
 """
 
-    message = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1000,
-        messages=[{"role": "user", "content": prompt}]
-    )
-
+    messages = [{"role": "user", "content": prompt}]
     response_text = ""
-    for block in message.content:
-        if hasattr(block, 'type') and block.type == "text":
-            response_text += block.text
+
+    while True:
+        response = client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=2000,
+            tools=[{
+                "type": "web_search_20260209",
+                "name": "web_search",
+                "max_uses": 3
+            }],
+            messages=messages
+        )
+
+        print("stop_reason:", response.stop_reason)
+        print("content types:", [block.type for block in response.content])
+
+        for block in response.content:
+            if hasattr(block, 'type') and block.type == "text":
+                print("text content:", repr(block.text))
+                response_text += block.text
+
+        if response.stop_reason == "end_turn":
+            break
+
+        messages.append({"role": "assistant", "content": response.content})
 
     if not response_text:
         raise ValueError("A IA não retornou texto na resposta")
 
-    result = json.loads(response_text)
+    clean_text = response_text.strip()
+    if clean_text.startswith("```"):
+        clean_text = clean_text.split("```")[1]
+        if clean_text.startswith("json"):
+            clean_text = clean_text[4:]
+    clean_text = clean_text.strip()
 
-    result = json.loads(response_text)
+    result = json.loads(clean_text)
+
     result["ai_provider"] = "anthropic"
     result["ai_model"] = "claude-sonnet-4-6"
-    result["input_tokens"] = message.usage.input_tokens
-    result["output_tokens"] = message.usage.output_tokens
+    result["input_tokens"] = response.usage.input_tokens
+    result["output_tokens"] = response.usage.output_tokens
 
     return result
