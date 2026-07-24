@@ -13,7 +13,7 @@ class Search(Base):
     city = Column(String(100), nullable=False)
     state = Column(String(100), nullable=False)
     amount = Column(Integer, nullable=False)
-    search_date = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    search_data = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="searches")
     companies = relationship("SearchCompany", back_populates="search")
@@ -26,7 +26,7 @@ class SearchCompany(Base):
     id = Column(Integer, primary_key=True, index=True)
     search_id = Column(Integer, ForeignKey("searches.id"), nullable=False)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
-    found_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    data_found = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
 
     search = relationship("Search", back_populates="companies")
     company = relationship("Company", back_populates="searches")
