@@ -2,12 +2,11 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="6b7a3a29-10ec-4833-8045-22881442da2f" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/app/api/routes/searches.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/app/services/foursquare.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/app/api/routes/analyses.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/app/services/analysis.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.env" beforeDir="false" afterPath="$PROJECT_DIR$/.env" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/core/config.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/core/config.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/models/search.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/models/search.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -83,7 +82,7 @@
       <updated>1782939833475</updated>
       <workItem from="1782939834484" duration="1000" />
       <workItem from="1784751059905" duration="895000" />
-      <workItem from="1784915360542" duration="2619000" />
+      <workItem from="1784915360542" duration="4174000" />
     </task>
     <servers />
   </component>
