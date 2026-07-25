@@ -7,6 +7,7 @@ from app.models.user import User
 from app.models.ai_request import AIRequest
 from app.services.analysis import analyze_company
 from app.api.routes.searches import get_current_user
+from app.services.consumption import check_analysis_limit, increment_consumption
 import time
 
 router = APIRouter()
@@ -18,6 +19,9 @@ async def create_analysis(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    if not check_analysis_limit(db, current_user):
+        raise HTTPException(status_code=429, detail="Limite de análises do plano atingido para este mês")
+
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail="Empresa não encontrada")
@@ -73,6 +77,8 @@ async def create_analysis(
     )
     db.add(ai_request)
     db.commit()
+
+    increment_consumption(db, current_user.id)
 
     return {
         "analysis_id": analysis.id,

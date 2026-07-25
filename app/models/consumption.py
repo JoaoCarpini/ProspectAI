@@ -11,6 +11,6 @@ class Consumption(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     month_reference = Column(Date, nullable=False)
     utility_analyses = Column(Integer, default=0, nullable=False)
-    register_date = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    register_data = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="consumptions")
