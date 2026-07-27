@@ -7,20 +7,41 @@ from app.models.user import User
 from app.models.ai_request import AIRequest
 from app.services.analysis import analyze_company
 from app.api.routes.searches import get_current_user
-from app.services.consumption import check_analysis_limit, increment_consumption
+from app.services.consumption import check_quick_limit, check_deep_limit, increment_quick_consumption, increment_deep_consumption
+from typing import Literal
+from pydantic import BaseModel
 import time
 
 router = APIRouter()
 
 
+class AnalysisRequest(BaseModel):
+    analysis_type: Literal["quick", "deep"] = "quick"
+    user_profile: Literal[
+        "trafego_pago",
+        "developer",
+        "design",
+        "marketing_conteudo",
+        "seo",
+        "automacao",
+        "consultoria",
+        "agencia_full",
+    ] = "agencia_full"
+
+
 @router.post("/{company_id}")
 async def create_analysis(
     company_id: int,
+    request: AnalysisRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    if not check_analysis_limit(db, current_user):
-        raise HTTPException(status_code=429, detail="Limite de análises do plano atingido para este mês")
+    if request.analysis_type == "quick":
+        if not check_quick_limit(db, current_user):
+            raise HTTPException(status_code=429, detail="Limite de análises rápidas atingido")
+    else:
+        if not check_deep_limit(db, current_user):
+            raise HTTPException(status_code=429, detail="Limite de análises profundas atingido")
 
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
@@ -37,7 +58,7 @@ async def create_analysis(
     }
 
     start_time = time.time()
-    result = await analyze_company(company_data)
+    result = await analyze_company(company_data, analysis_type=request.analysis_type, user_profile=request.user_profile)
     execution_time = int((time.time() - start_time) * 1000)
 
     analysis = Analysis(
@@ -52,6 +73,8 @@ async def create_analysis(
         resume=result["resume"],
         ai_provider=result["ai_provider"],
         ai_model=result["ai_model"],
+        analysis_type=request.analysis_type,
+        user_profile=request.user_profile,
     )
     db.add(analysis)
     db.commit()
@@ -78,11 +101,15 @@ async def create_analysis(
     db.add(ai_request)
     db.commit()
 
-    increment_consumption(db, current_user.id)
+    if request.analysis_type == "quick":
+        increment_quick_consumption(db, current_user.id)
+    else:
+        increment_deep_consumption(db, current_user.id)
 
     return {
         "analysis_id": analysis.id,
         "company": company.name,
+        "analysis_type": request.analysis_type,
         "scores": {
             "digital": analysis.digital_score,
             "technology": analysis.technology_score,

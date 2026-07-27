@@ -12,7 +12,7 @@ class UserCompany(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     favorited = Column(Boolean, default=False, nullable=False)
     status = Column(String(20), default="nova", nullable=False)
-    added_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    aditional_data = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="user_companies")
     company = relationship("Company", back_populates="user_companies")

@@ -2,12 +2,14 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="6b7a3a29-10ec-4833-8045-22881442da2f" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/.env" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/app/api/routes/users.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/app/services/consumption.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/api/routes/analyses.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/api/routes/analyses.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/api/routes/users.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/api/routes/users.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/models/note.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/models/note.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/models/user.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/models/user.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/models/user_company.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/models/user_company.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/services/analysis.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/services/analysis.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/services/consumption.py" beforeDir="false" afterPath="$PROJECT_DIR$/app/services/consumption.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -83,7 +85,8 @@
       <workItem from="1782939834484" duration="1000" />
       <workItem from="1784751059905" duration="895000" />
       <workItem from="1784915360542" duration="5499000" />
-      <workItem from="1784989175387" duration="607000" />
+      <workItem from="1784989175387" duration="1458000" />
+      <workItem from="1785175701211" duration="3506000" />
     </task>
     <servers />
   </component>

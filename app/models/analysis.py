@@ -20,6 +20,7 @@ class Analysis(Base):
     ai_provider = Column(String(50), nullable=False)
     ai_model = Column(String(100), nullable=False)
     analyzed_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    user_profile = Column(String(50), nullable=True)
 
     company = relationship("Company", back_populates="analyses")
     search = relationship("Search", back_populates="analyses")

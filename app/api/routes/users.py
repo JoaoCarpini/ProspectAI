@@ -65,12 +65,12 @@ def create_note(
     note = Note(
         user_id=current_user.id,
         company_id=company_id,
-        content=note_data.content
+        texto=note_data.content
     )
     db.add(note)
     db.commit()
     db.refresh(note)
-    return {"id": note.id, "content": note.content, "created_at": note.created_at}
+    return {"id": note.id, "content": n.texto, "created_at": note.created_at}
 
 
 @router.get("/companies/{company_id}/notes")

@@ -25,14 +25,22 @@ def get_current_consumption(db: Session, user_id: int) -> Consumption:
 
     return consumption
 
-
-def check_analysis_limit(db: Session, user: User) -> bool:
+def check_quick_limit(db: Session, user: User) -> bool:
     plan = db.query(Plan).filter(Plan.id == user.plan_id).first()
     consumption = get_current_consumption(db, user.id)
-    return consumption.utility_analyses < plan.monthly_analysis_limit
+    return consumption.quick_analyses_used < plan.quick_analyses_limit
 
+def check_deep_limit(db: Session, user: User) -> bool:
+    plan = db.query(Plan).filter(Plan.id == user.plan_id).first()
+    consumption = get_current_consumption(db, user.id)
+    return consumption.deep_analyses_used < plan.deep_analyses_limit
 
-def increment_consumption(db: Session, user_id: int):
+def increment_quick_consumption(db: Session, user_id: int):
     consumption = get_current_consumption(db, user_id)
-    consumption.utility_analyses += 1
+    consumption.quick_analyses_used += 1
+    db.commit()
+
+def increment_deep_consumption(db: Session, user_id: int):
+    consumption = get_current_consumption(db, user_id)
+    consumption.deep_analyses_used += 1
     db.commit()

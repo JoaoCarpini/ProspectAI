@@ -10,7 +10,7 @@ class Note(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
-    content = Column(Text, nullable=False)
+    texto = Column(Text, nullable=False)
     created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="notes")

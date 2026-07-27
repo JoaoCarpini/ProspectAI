@@ -8,11 +8,31 @@ load_dotenv()
 client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
 
 
-async def analyze_company(company: dict) -> dict:
+PROFILE_CONTEXTS = {
+    "trafego_pago": "Foque especialmente em presença em anúncios pagos, landing pages, funil de conversão e uso de plataformas como Google Ads e Meta Ads. Avalie se a empresa parece investir em tráfego pago e identifique oportunidades de otimização de campanhas e conversão.",
+    "developer": "Foque especialmente em sistemas desatualizados, falta de automação, performance do site, uso de APIs e integrações entre sistemas. Avalie a maturidade tecnológica da empresa e identifique oportunidades de modernização técnica.",
+    "design": "Foque especialmente em identidade visual inconsistente, qualidade dos materiais visuais e falta de branding consolidado. Avalie a percepção visual da marca nos canais digitais e identifique oportunidades de melhoria de design e identidade visual.",
+    "marketing_conteudo": "Foque especialmente em blog, SEO de conteúdo, redes sociais, frequência de publicações e engajamento da audiência. Avalie a estratégia de conteúdo da empresa e identifique oportunidades de marketing de conteúdo.",
+    "seo": "Foque especialmente em ranqueamento orgânico, Google Meu Negócio, uso de palavras-chave relevantes e autoridade de domínio. Avalie a presença da empresa em buscas orgânicas e identifique oportunidades de otimização para motores de busca.",
+    "automacao": "Foque especialmente em processos manuais aparentes, falta de CRM, agendamento e fluxos que poderiam ser automatizados. Avalie o nível de automação operacional da empresa e identifique oportunidades de automação de processos.",
+    "consultoria": "Foque especialmente na maturidade do negócio, gaps estratégicos e potencial de crescimento. Avalie o negócio de forma ampla, como um consultor estratégico, e identifique oportunidades de melhoria organizacional e de posicionamento.",
+    "agencia_full": "Faça uma análise completa cobrindo presença digital, tecnologia, automação, branding, conteúdo, SEO e maturidade estratégica do negócio, sem focar em nenhum aspecto específico.",
+}
+
+
+async def analyze_company(company: dict, analysis_type: str = "quick", user_profile: str = "agencia_full") -> dict:
+    profile_context = PROFILE_CONTEXTS.get(user_profile, PROFILE_CONTEXTS["agencia_full"])
+
+    web_search_instruction = (
+        "Antes de analisar, pesquise na web sobre esta empresa para enriquecer sua análise com dados reais.\n\n"
+        if analysis_type == "deep"
+        else ""
+    )
+
     prompt = f"""
 Você é um especialista em análise de potencial comercial de empresas para agências de marketing e software houses.
 
-Antes de analisar, pesquise na web sobre esta empresa para enriquecer sua análise com dados reais.
+{web_search_instruction}{profile_context}
 
 Analise a seguinte empresa:
 
@@ -23,7 +43,7 @@ Analise a seguinte empresa:
 **Telefone:** {company.get('phone') or 'Não informado'}
 **Instagram:** {company.get('instagram') or 'Não informado'}
 
-Pesquise sobre a empresa na web e gere uma análise com os seguintes scores de 0 a 100:
+{"Pesquise sobre a empresa na web e gere" if analysis_type == "deep" else "Gere"} uma análise com os seguintes scores de 0 a 100:
 
 - **digital_score**: presença digital geral
 - **technology_score**: uso aparente de tecnologia e sistemas
@@ -60,17 +80,21 @@ Responda APENAS em JSON válido, sem markdown, sem texto extra, no seguinte form
     messages = [{"role": "user", "content": prompt}]
     response_text = ""
 
+    create_kwargs = {
+        "model": "claude-sonnet-4-6",
+        "max_tokens": 2000,
+        "messages": messages,
+    }
+
+    if analysis_type == "deep":
+        create_kwargs["tools"] = [{
+            "type": "web_search_20260209",
+            "name": "web_search",
+            "max_uses": 3
+        }]
+
     while True:
-        response = client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=2000,
-            tools=[{
-                "type": "web_search_20260209",
-                "name": "web_search",
-                "max_uses": 3
-            }],
-            messages=messages
-        )
+        response = client.messages.create(**create_kwargs)
 
         print("stop_reason:", response.stop_reason)
         print("content types:", [block.type for block in response.content])
