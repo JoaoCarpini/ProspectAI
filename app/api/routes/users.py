@@ -6,10 +6,12 @@ from app.models.company import Company
 from app.models.user_company import UserCompany
 from app.models.note import Note
 from app.models.consumption import Consumption
+from app.models.analysis import Analysis
 from app.api.routes.searches import get_current_user
 from app.models.user import Plan
 from pydantic import BaseModel
 from datetime import date
+from typing import Literal
 
 router = APIRouter()
 
@@ -20,6 +22,19 @@ class NoteCreate(BaseModel):
 
 class StatusUpdate(BaseModel):
     status: str
+
+
+class ProfileTypeUpdate(BaseModel):
+    profile_type: Literal[
+        "trafego_pago",
+        "developer",
+        "design",
+        "marketing_conteudo",
+        "seo",
+        "automacao",
+        "consultoria",
+        "agencia_full",
+    ]
 
 
 @router.post("/companies/{company_id}/favorite")
@@ -51,6 +66,42 @@ def toggle_favorite(
     return {"favorited": user_company.favorited}
 
 
+@router.get("/companies/favorites")
+def list_favorites(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    favorites = db.query(UserCompany).filter(
+        UserCompany.user_id == current_user.id,
+        UserCompany.favorited == True
+    ).all()
+
+    result = []
+    for uc in favorites:
+        company = uc.company
+        analysis = db.query(Analysis).filter(
+            Analysis.company_id == company.id
+        ).order_by(Analysis.analyzed_at.desc()).first()
+
+        result.append({
+            "company_id": company.id,
+            "company_name": company.name,
+            "status": uc.status,
+            "added_at": uc.aditional_data,
+            "analyzed": analysis is not None,
+            "scores": {
+                "digital": analysis.digital_score,
+                "technology": analysis.technology_score,
+                "branding": analysis.branding_score,
+                "opportunity": analysis.opportunity_score,
+                "buyer": analysis.buyer_score,
+                "priority": analysis.priority_score,
+            } if analysis else None,
+        })
+
+    return result
+
+
 @router.post("/companies/{company_id}/notes")
 def create_note(
     company_id: int,
@@ -70,7 +121,7 @@ def create_note(
     db.add(note)
     db.commit()
     db.refresh(note)
-    return {"id": note.id, "content": n.texto, "created_at": note.created_at}
+    return {"id": note.id, "content": note.texto, "created_at": note.created_at}
 
 
 @router.get("/companies/{company_id}/notes")
@@ -83,7 +134,7 @@ def get_notes(
         Note.user_id == current_user.id,
         Note.company_id == company_id
     ).all()
-    return [{"id": n.id, "content": n.content, "created_at": n.created_at} for n in notes]
+    return [{"id": n.id, "content": n.texto, "created_at": n.created_at} for n in notes]
 
 
 @router.patch("/companies/{company_id}/status")
@@ -114,6 +165,18 @@ def update_status(
 
     db.commit()
     return {"status": user_company.status}
+
+
+@router.patch("/me/profile")
+def update_profile_type(
+    data: ProfileTypeUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    current_user.profile_type = data.profile_type
+    db.commit()
+    db.refresh(current_user)
+    return {"profile_type": current_user.profile_type}
 
 
 @router.get("/me")

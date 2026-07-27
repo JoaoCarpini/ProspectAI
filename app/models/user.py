@@ -29,6 +29,7 @@ class User(Base):
     plan_id = Column(Integer, ForeignKey("plans.id"), nullable=False)
     active = Column(Boolean, default=True, nullable=False)
     created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    profile_type = Column(String(50), nullable=True)
 
     plan = relationship("Plan", back_populates="users")
     searches = relationship("Search", back_populates="user")

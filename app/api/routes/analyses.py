@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.models.analysis import Analysis, Opportunity
 from app.models.company import Company
+from app.models.search import Search, SearchCompany
 from app.models.user import User
 from app.models.ai_request import AIRequest
 from app.services.analysis import analyze_company
@@ -27,6 +28,43 @@ class AnalysisRequest(BaseModel):
         "consultoria",
         "agencia_full",
     ] = "agencia_full"
+
+
+@router.get("/ranking")
+def get_ranking(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    company_ids = db.query(SearchCompany.company_id).join(
+        Search, Search.id == SearchCompany.search_id
+    ).filter(
+        Search.user_id == current_user.id
+    ).distinct()
+
+    analyses = db.query(Analysis).filter(
+        Analysis.company_id.in_(company_ids)
+    ).order_by(Analysis.priority_score.desc()).all()
+
+    result = []
+    for analysis in analyses:
+        company = analysis.company
+        result.append({
+            "company_id": company.id,
+            "company_name": company.name,
+            "scores": {
+                "digital": analysis.digital_score,
+                "technology": analysis.technology_score,
+                "branding": analysis.branding_score,
+                "opportunity": analysis.opportunity_score,
+                "buyer": analysis.buyer_score,
+                "priority": analysis.priority_score,
+            },
+            "resume": analysis.resume,
+            "analysis_type": analysis.analysis_type,
+            "analyzed_at": analysis.analyzed_at,
+        })
+
+    return result
 
 
 @router.post("/{company_id}")
