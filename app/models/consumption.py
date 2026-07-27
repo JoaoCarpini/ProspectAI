@@ -12,5 +12,7 @@ class Consumption(Base):
     month_reference = Column(Date, nullable=False)
     utility_analyses = Column(Integer, default=0, nullable=False)
     register_data = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    quick_analyses_used = Column(Integer, default=0, nullable=False)
+    deep_analyses_used = Column(Integer, default=0, nullable=False)
 
     user = relationship("User", back_populates="consumptions")

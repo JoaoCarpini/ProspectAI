@@ -15,7 +15,6 @@ class Plan(Base):
     created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
     quick_analyses_limit = Column(Integer, nullable=False, default=0)
     deep_analyses_limit = Column(Integer, nullable=False, default=0)
-    profile_type = Column(String(50), nullable=True)
 
     users = relationship("User", back_populates="plan")
 
