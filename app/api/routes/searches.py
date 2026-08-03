@@ -5,7 +5,7 @@ from app.models.search import Search, SearchCompany
 from app.models.company import Company
 from app.models.analysis import Analysis
 from app.models.user import User
-from app.services.foursquare import search_companies
+from app.services.search_pipeline import fetch_and_validate_companies
 from app.core.security import decode_access_token
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
@@ -110,7 +110,7 @@ async def create_search(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    results = await search_companies(request.segment, request.city, request.state, request.amount)
+    results = await fetch_and_validate_companies(request.segment, request.city, request.state, request.amount)
 
     search = Search(
         user_id=current_user.id,
