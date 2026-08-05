@@ -1,17 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from sqlalchemy import func
+from sqlalchemy.orm import Session, aliased
 from app.db.database import get_db
-from app.models.analysis import Analysis, Opportunity
+from app.models.analysis import Analysis, AnalysisJob
 from app.models.company import Company
 from app.models.search import Search, SearchCompany
 from app.models.user import User
-from app.models.ai_request import AIRequest
-from app.services.analysis import analyze_company
 from app.api.routes.searches import get_current_user
-from app.services.consumption import check_quick_limit, check_deep_limit, increment_quick_consumption, increment_deep_consumption
+from app.services.analysis_jobs import process_analysis_job
+from app.services.consumption import check_quick_limit, check_deep_limit
 from typing import Literal
 from pydantic import BaseModel
-import time
 
 router = APIRouter()
 
@@ -41,9 +40,21 @@ def get_ranking(
         Search.user_id == current_user.id
     ).distinct()
 
-    analyses = db.query(Analysis).filter(
+    latest_per_company = db.query(
+        Analysis,
+        func.row_number().over(
+            partition_by=Analysis.company_id,
+            order_by=Analysis.analyzed_at.desc()
+        ).label("rn")
+    ).filter(
         Analysis.company_id.in_(company_ids)
-    ).order_by(Analysis.priority_score.desc()).all()
+    ).subquery()
+
+    LatestAnalysis = aliased(Analysis, latest_per_company)
+
+    analyses = db.query(LatestAnalysis).filter(
+        latest_per_company.c.rn == 1
+    ).order_by(LatestAnalysis.priority_score.desc()).all()
 
     result = []
     for analysis in analyses:
@@ -68,9 +79,10 @@ def get_ranking(
 
 
 @router.post("/{company_id}")
-async def create_analysis(
+def create_analysis(
     company_id: int,
     request: AnalysisRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -95,59 +107,56 @@ async def create_analysis(
         "instagram": company.instagram,
     }
 
-    start_time = time.time()
-    result = await analyze_company(company_data, analysis_type=request.analysis_type, user_profile=request.user_profile)
-    execution_time = int((time.time() - start_time) * 1000)
-
-    analysis = Analysis(
+    job = AnalysisJob(
         company_id=company.id,
-        search_id=db.query(Analysis).filter(Analysis.company_id == company.id).count() + 1,
-        digital_score=result["digital_score"],
-        technology_score=result["technology_score"],
-        branding_score=result["branding_score"],
-        opportunity_score=result["opportunity_score"],
-        buyer_score=result["buyer_score"],
-        priority_score=result["priority_score"],
-        resume=result["resume"],
-        ai_provider=result["ai_provider"],
-        ai_model=result["ai_model"],
+        user_id=current_user.id,
         analysis_type=request.analysis_type,
         user_profile=request.user_profile,
+        status="processing",
     )
-    db.add(analysis)
+    db.add(job)
     db.commit()
-    db.refresh(analysis)
+    db.refresh(job)
 
-    for opp in result.get("opportunities", []):
-        opportunity = Opportunity(
-            analysis_id=analysis.id,
-            title=opp["title"],
-            description=opp["description"],
-            priority=opp["priority"],
-        )
-        db.add(opportunity)
-
-    ai_request = AIRequest(
-        analysis_id=analysis.id,
-        provider=result["ai_provider"],
-        model=result["ai_model"],
-        input_tokens=result["input_tokens"],
-        output_tokens=result["output_tokens"],
-        requests_status="success",
-        execution_time_ms=execution_time,
+    background_tasks.add_task(
+        process_analysis_job,
+        job.id,
+        company.id,
+        company_data,
+        request.analysis_type,
+        request.user_profile,
+        current_user.id,
     )
-    db.add(ai_request)
-    db.commit()
 
-    if request.analysis_type == "quick":
-        increment_quick_consumption(db, current_user.id)
-    else:
-        increment_deep_consumption(db, current_user.id)
+    return {"job_id": job.id, "status": "processing"}
 
+
+@router.get("/jobs/{job_id}")
+def get_analysis_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    job = db.query(AnalysisJob).filter(
+        AnalysisJob.id == job_id,
+        AnalysisJob.user_id == current_user.id
+    ).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job não encontrado")
+
+    if job.status == "processing":
+        return {"job_id": job.id, "status": "processing"}
+
+    if job.status == "failed":
+        return {"job_id": job.id, "status": "failed", "error": job.error_message}
+
+    analysis = job.analysis
     return {
+        "job_id": job.id,
+        "status": "completed",
         "analysis_id": analysis.id,
-        "company": company.name,
-        "analysis_type": request.analysis_type,
+        "company": analysis.company.name,
+        "analysis_type": analysis.analysis_type,
         "scores": {
             "digital": analysis.digital_score,
             "technology": analysis.technology_score,
@@ -157,5 +166,8 @@ async def create_analysis(
             "priority": analysis.priority_score,
         },
         "resume": analysis.resume,
-        "opportunities": result.get("opportunities", [])
+        "opportunities": [
+            {"title": o.title, "description": o.description, "priority": o.priority}
+            for o in analysis.opportunities
+        ],
     }

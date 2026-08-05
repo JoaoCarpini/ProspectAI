@@ -4,6 +4,23 @@ from app.db.database import Base
 from datetime import datetime
 
 
+class AnalysisJob(Base):
+    __tablename__ = "analysis_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    analysis_type = Column(String(10), nullable=False)
+    user_profile = Column(String(50), nullable=True)
+    status = Column(String(20), default="processing", nullable=False)
+    analysis_id = Column(Integer, ForeignKey("analyses.id"), nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
+    updated_at = Column(TIMESTAMP, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    analysis = relationship("Analysis")
+
+
 class Analysis(Base):
     __tablename__ = "analyses"
 

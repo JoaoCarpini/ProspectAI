@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
 
 
 PROFILE_CONTEXTS = {
@@ -94,7 +94,7 @@ Responda APENAS em JSON válido, sem markdown, sem texto extra, no seguinte form
         }]
 
     while True:
-        response = client.messages.create(**create_kwargs)
+        response = await client.messages.create(**create_kwargs)
 
         print("stop_reason:", response.stop_reason)
         print("content types:", [block.type for block in response.content])
