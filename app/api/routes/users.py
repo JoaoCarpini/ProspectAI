@@ -192,14 +192,18 @@ def get_profile(
         Consumption.month_reference == month_reference
     ).first()
 
-    analyses_used = consumption.utility_analyses if consumption else 0
+    analyses_used = (
+        consumption.quick_analyses_used + consumption.deep_analyses_used
+        if consumption else 0
+    )
+    analyses_limit = (plan.quick_analyses_limit + plan.deep_analyses_limit) if plan else 0
 
     return {
         "id": current_user.id,
         "name": current_user.name,
         "email": current_user.email,
         "plan": plan.name if plan else None,
-        "analyses_limit": plan.monthly_analysis_limit if plan else 0,
+        "analyses_limit": analyses_limit,
         "analyses_used": analyses_used,
-        "analyses_remaining": (plan.monthly_analysis_limit - analyses_used) if plan else 0
+        "analyses_remaining": analyses_limit - analyses_used
     }
