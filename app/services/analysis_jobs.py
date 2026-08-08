@@ -2,6 +2,7 @@ import time
 from app.db.database import SessionLocal
 from app.models.analysis import Analysis, Opportunity, AnalysisJob
 from app.models.ai_request import AIRequest
+from app.models.search import Search, SearchCompany
 from app.services.analysis import analyze_company
 from app.services.consumption import increment_quick_consumption, increment_deep_consumption
 
@@ -20,9 +21,19 @@ async def process_analysis_job(
         result = await analyze_company(company_data, analysis_type=analysis_type, user_profile=user_profile)
         execution_time = int((time.time() - start_time) * 1000)
 
+        last_search = db.query(SearchCompany).join(
+            Search, Search.id == SearchCompany.search_id
+        ).filter(
+            SearchCompany.company_id == company_id,
+            Search.user_id == user_id
+        ).order_by(Search.search_data.desc()).first()
+
+        if not last_search:
+            raise ValueError(f"Nenhuma busca encontrada para company_id={company_id} e user_id={user_id}")
+
         analysis = Analysis(
             company_id=company_id,
-            search_id=db.query(Analysis).filter(Analysis.company_id == company_id).count() + 1,
+            search_id=last_search.search_id,
             digital_score=result["digital_score"],
             technology_score=result["technology_score"],
             branding_score=result["branding_score"],

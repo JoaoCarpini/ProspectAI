@@ -27,6 +27,7 @@ class AnalysisRequest(BaseModel):
         "consultoria",
         "agencia_full",
     ] = "agencia_full"
+    force: bool = False
 
 
 @router.get("/ranking")
@@ -86,6 +87,16 @@ def create_analysis(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    existing_completed = db.query(AnalysisJob).filter(
+        AnalysisJob.company_id == company_id,
+        AnalysisJob.user_id == current_user.id,
+        AnalysisJob.analysis_type == request.analysis_type,
+        AnalysisJob.status == "completed"
+    ).first()
+
+    if existing_completed and not request.force:
+        raise HTTPException(status_code=409, detail="Empresa já analisada — consulte o resultado existente")
+
     if request.analysis_type == "quick":
         if not check_quick_limit(db, current_user):
             raise HTTPException(status_code=429, detail="Limite de análises rápidas atingido")
@@ -96,6 +107,16 @@ def create_analysis(
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail="Empresa não encontrada")
+
+    found_by_user = db.query(SearchCompany).join(
+        Search, Search.id == SearchCompany.search_id
+    ).filter(
+        SearchCompany.company_id == company_id,
+        Search.user_id == current_user.id
+    ).first()
+
+    if not found_by_user:
+        raise HTTPException(status_code=404, detail="Empresa não encontrada nas suas buscas")
 
     company_data = {
         "name": company.name,
