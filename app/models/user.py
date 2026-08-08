@@ -30,6 +30,8 @@ class User(Base):
     active = Column(Boolean, default=True, nullable=False)
     created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)
     profile_type = Column(String(50), nullable=True)
+    mercadopago_subscription_id = Column(String(255), nullable=True)
+    subscription_status = Column(String(50), nullable=True)
 
     plan = relationship("Plan", back_populates="users")
     searches = relationship("Search", back_populates="user")
