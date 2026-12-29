@@ -1,16 +1,33 @@
-import anthropic
-import os
-import json
-from dotenv import load_dotenv
+import logging
 
-load_dotenv()
+from app.core.config import settings
+from app.services.ai import generate
+from app.services.ai.jsonutil import extract_json
 
-client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+logger = logging.getLogger(__name__)
 
-# Modelo mais leve, separado do usado nas análises (claude-sonnet-4-6) —
-# essa validação é uma checagem simples de relevância, não precisa do
-# modelo mais caro.
-VALIDATION_MODEL = "claude-haiku-4-5"
+# Schema do JSON estruturado do Gemini (o Claude recebe o formato no prompt).
+FILTER_JSON_SCHEMA = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "index": {"type": "integer"},
+            "nome": {"type": "string"},
+            "valido": {"type": "boolean"},
+        },
+        "required": ["index", "valido"],
+    },
+}
+
+
+def _route():
+    """Modelo mais leve que o das análises: é uma checagem simples de
+    relevância. O provedor vem de AI_PROVIDER_FILTER."""
+    provider = settings.AI_PROVIDER_FILTER
+    if provider == "gemini":
+        return provider, settings.GEMINI_MODEL_FILTER, settings.GEMINI_MAX_OUTPUT_TOKENS_FILTER
+    return provider, settings.ANTHROPIC_MODEL_FILTER, None
 
 
 async def validate_companies(segment: str, companies: list[dict]) -> list[dict]:
@@ -79,27 +96,20 @@ Responda APENAS em JSON válido, sem markdown, sem texto extra: uma lista com ex
 """
 
     try:
-        max_tokens = min(4000, 300 + len(companies) * 60)
+        provider, model, max_tokens = _route()
+        if max_tokens is None:
+            max_tokens = min(4000, 300 + len(companies) * 60)
 
-        response = await client.messages.create(
-            model=VALIDATION_MODEL,
-            max_tokens=max_tokens,
-            messages=[{"role": "user", "content": prompt}],
-            timeout=20.0,
+        ai = await generate(
+            provider=provider,
+            prompt=prompt,
+            model=model,
+            max_output_tokens=max_tokens,
+            timeout=settings.AI_TIMEOUT_FILTER,
+            json_schema=FILTER_JSON_SCHEMA,
         )
 
-        response_text = "".join(
-            block.text for block in response.content if getattr(block, "type", None) == "text"
-        )
-
-        clean_text = response_text.strip()
-        if clean_text.startswith("```"):
-            clean_text = clean_text.split("```")[1]
-            if clean_text.startswith("json"):
-                clean_text = clean_text[4:]
-        clean_text = clean_text.strip()
-
-        verdicts = json.loads(clean_text)
+        verdicts = extract_json(ai.text, list)
 
         if not isinstance(verdicts, list) or len(verdicts) != len(companies):
             raise ValueError("Resposta de validação com formato ou tamanho inesperado")
@@ -113,5 +123,10 @@ Responda APENAS em JSON válido, sem markdown, sem texto extra: uma lista com ex
         return [company for i, company in enumerate(companies) if i in valid_indexes]
 
     except Exception as exc:
-        print(f"[validate_companies] falha na validação por IA, retornando resultados sem filtro: {exc}")
+        # Fallback de sempre: qualquer falha (limite, timeout, JSON ruim,
+        # provedor fora) devolve a lista sem filtro. A busca nunca quebra.
+        logger.warning(
+            "[validate_companies] falha na validação por IA (%s), retornando resultados sem filtro",
+            getattr(exc, "code", type(exc).__name__),
+        )
         return companies

@@ -110,6 +110,14 @@ async def mercadopago_webhook(request: Request, db: Session = Depends(get_db)):
         return {"status": "usuario_nao_encontrado"}
 
     if user.mercadopago_subscription_id and user.mercadopago_subscription_id != subscription_id:
+        if status == "cancelled":
+            # Esperado: o checkout cancela a assinatura pendente anterior antes
+            # de criar outra. Não mexe no plano atual.
+            logger.info(
+                "Preapproval antigo %s do user_id=%s cancelado (o atual é %s) — nada a fazer.",
+                subscription_id, user.id, user.mercadopago_subscription_id,
+            )
+            return {"status": "assinatura_antiga_cancelada"}
         logger.warning(
             "ANOMALIA: user_id=%s já tem mercadopago_subscription_id=%s salvo, mas este webhook é do "
             "preapproval=%s. Não aplicando a mudança automaticamente — requer investigação.",

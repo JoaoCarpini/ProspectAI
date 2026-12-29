@@ -3,9 +3,9 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.models.search import Search, SearchCompany
 from app.models.company import Company
-from app.models.analysis import Analysis
 from app.models.user import User
 from app.services.search_pipeline import fetch_and_validate_companies
+from app.services.analysis_access import latest_user_analysis
 from app.core.security import decode_access_token
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
@@ -78,9 +78,7 @@ def list_search_companies(
     result = []
     for sc in search_companies:
         company = sc.company
-        analysis = db.query(Analysis).filter(
-            Analysis.company_id == company.id
-        ).order_by(Analysis.analyzed_at.desc()).first()
+        analysis = latest_user_analysis(db, current_user.id, company.id)
 
         result.append({
             "id": company.id,

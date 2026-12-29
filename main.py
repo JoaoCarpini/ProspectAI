@@ -1,8 +1,39 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api.routes import auth, searches, analyses, users, subscriptions, webhooks
+from sqlalchemy import inspect
 
-app = FastAPI(title="Prospect IA", version="1.0.0")
+from app.api.routes import auth, searches, analyses, users, subscriptions, webhooks
+from app.core.config import settings
+from app.db.database import engine
+
+
+def gemini_search_enabled() -> bool:
+    """Alguma análise vai usar a busca do Google pelo Gemini?"""
+    return settings.AI_PROVIDER_DEEP == "gemini" or (
+        settings.AI_PROVIDER_QUICK == "gemini" and settings.quick_uses_web_search
+    )
+
+
+def check_search_suggestions_table() -> None:
+    """Com a busca do Google ligada, os termos da Gemini API exigem guardar e
+    mostrar as sugestões de busca. Sem a tabela, cada análise seria paga e
+    depois falharia ao gravar: melhor não subir e dizer o que falta."""
+    if gemini_search_enabled() and not inspect(engine).has_table("analysis_search_suggestions"):
+        raise RuntimeError(
+            "A busca do Google (Gemini) está ligada, mas a tabela analysis_search_suggestions "
+            "não existe. Rode migrations/2026-12-29_analysis_search_suggestions.sql antes."
+        )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    check_search_suggestions_table()
+    yield
+
+
+app = FastAPI(title="Prospect IA", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -16,6 +47,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Error-Code"],
 )
 
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
