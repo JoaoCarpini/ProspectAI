@@ -6,7 +6,7 @@ from app.models.company import Company
 from app.models.user_company import UserCompany
 from app.models.note import Note
 from app.models.consumption import Consumption
-from app.models.analysis import Analysis
+from app.services.analysis_access import latest_user_analysis
 from app.api.routes.searches import get_current_user
 from app.models.user import Plan
 from pydantic import BaseModel
@@ -79,9 +79,7 @@ def list_favorites(
     result = []
     for uc in favorites:
         company = uc.company
-        analysis = db.query(Analysis).filter(
-            Analysis.company_id == company.id
-        ).order_by(Analysis.analyzed_at.desc()).first()
+        analysis = latest_user_analysis(db, current_user.id, company.id)
 
         result.append({
             "company_id": company.id,
