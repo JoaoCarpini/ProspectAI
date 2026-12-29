@@ -57,3 +57,19 @@ class Opportunity(Base):
     orders = Column(Integer, nullable=False, default=1)
 
     analysis = relationship("Analysis", back_populates="opportunities")
+
+class AnalysisSearchSuggestion(Base):
+    """HTML das "Search Suggestions" que o Google devolve quando a análise usa
+    a busca do Google (Gemini). Os termos da Gemini API exigem mostrar esse
+    HTML junto do resultado. Tabela separada (e não coluna em `analyses`) de
+    propósito: se a migração ainda não tiver rodado, nenhuma consulta de
+    análise quebra; só a gravação desse HTML.
+
+    Criada por migrations/2026-12-29_analysis_search_suggestions.sql.
+    """
+    __tablename__ = "analysis_search_suggestions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    analysis_id = Column(Integer, ForeignKey("analyses.id"), nullable=False, unique=True)
+    rendered_html = Column(Text, nullable=False)
+    created_at = Column(TIMESTAMP, default=datetime.utcnow, nullable=False)

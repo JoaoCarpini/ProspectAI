@@ -1,11 +1,13 @@
-import anthropic
-import os
-import json
-from dotenv import load_dotenv
+import logging
+from typing import Literal
 
-load_dotenv()
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
-client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+from app.core.config import settings
+from app.services.ai import AIInvalidResponseError, generate
+from app.services.ai.jsonutil import extract_json
+
+logger = logging.getLogger(__name__)
 
 
 PROFILE_CONTEXTS = {
@@ -20,12 +22,104 @@ PROFILE_CONTEXTS = {
 }
 
 
+class OpportunityOut(BaseModel):
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    priority: Literal["high", "medium", "low"]
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _normalize_priority(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @field_validator("title")
+    @classmethod
+    def _fit_title(cls, v: str) -> str:
+        return v.strip()[:255]  # coluna opportunities.title é varchar(255)
+
+
+class AnalysisOut(BaseModel):
+    """O que é uma resposta válida da IA. Conferido ANTES de gravar e de cobrar:
+    os mesmos limites do banco (score inteiro de 0 a 100, prioridade
+    high/medium/low), pra um 105 ou "alta" não derrubar o job depois."""
+    digital_score: int = Field(ge=0, le=100)
+    technology_score: int = Field(ge=0, le=100)
+    branding_score: int = Field(ge=0, le=100)
+    opportunity_score: int = Field(ge=0, le=100)
+    buyer_score: int = Field(ge=0, le=100)
+    priority_score: int = Field(ge=0, le=100)
+    resume: str = Field(min_length=1)
+    opportunities: list[OpportunityOut] = Field(default_factory=list)
+
+    @field_validator("opportunities")
+    @classmethod
+    def _max_five(cls, v):
+        return v[:5]
+
+
+_SCORE = {"type": "integer", "minimum": 0, "maximum": 100}
+# Schema escrito à mão (sem $ref) pro JSON estruturado do Gemini.
+ANALYSIS_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "digital_score": _SCORE,
+        "technology_score": _SCORE,
+        "branding_score": _SCORE,
+        "opportunity_score": _SCORE,
+        "buyer_score": _SCORE,
+        "priority_score": _SCORE,
+        "resume": {"type": "string"},
+        "opportunities": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "priority": {"type": "string", "enum": ["high", "medium", "low"]},
+                },
+                "required": ["title", "description", "priority"],
+            },
+        },
+    },
+    "required": [
+        "digital_score", "technology_score", "branding_score", "opportunity_score",
+        "buyer_score", "priority_score", "resume", "opportunities",
+    ],
+}
+
+
+def _route(analysis_type: str):
+    """Qual provedor, modelo e limites atendem este tipo de análise."""
+    if analysis_type == "deep":
+        provider, web_search, timeout = settings.AI_PROVIDER_DEEP, True, settings.AI_TIMEOUT_DEEP
+    else:
+        provider, web_search, timeout = settings.AI_PROVIDER_QUICK, settings.quick_uses_web_search, settings.AI_TIMEOUT_QUICK
+    if provider == "gemini":
+        model, max_tokens = settings.GEMINI_MODEL_ANALYSIS, settings.GEMINI_MAX_OUTPUT_TOKENS_ANALYSIS
+    else:
+        model, max_tokens = settings.ANTHROPIC_MODEL_ANALYSIS, settings.ANTHROPIC_MAX_TOKENS_ANALYSIS
+    return provider, model, max_tokens, web_search, timeout
+
+
+def parse_analysis(text: str) -> AnalysisOut:
+    data = extract_json(text, dict)
+    if data is None:
+        raise AIInvalidResponseError("nenhum objeto JSON na resposta")
+    try:
+        return AnalysisOut.model_validate(data)
+    except ValidationError as e:
+        raise AIInvalidResponseError(f"JSON fora do formato: {e.error_count()} erro(s)") from e
+
+
 async def analyze_company(company: dict, analysis_type: str = "quick", user_profile: str = "agencia_full") -> dict:
     profile_context = PROFILE_CONTEXTS.get(user_profile, PROFILE_CONTEXTS["agencia_full"])
+    provider, model, max_tokens, web_search, timeout = _route(analysis_type)
 
     web_search_instruction = (
         "Antes de analisar, pesquise na web sobre esta empresa para enriquecer sua análise com dados reais.\n\n"
-        if analysis_type == "deep"
+        if web_search
         else ""
     )
 
@@ -43,7 +137,7 @@ Analise a seguinte empresa:
 **Telefone:** {company.get('phone') or 'Não informado'}
 **Instagram:** {company.get('instagram') or 'Não informado'}
 
-{"Pesquise sobre a empresa na web e gere" if analysis_type == "deep" else "Gere"} uma análise com os seguintes scores de 0 a 100:
+{"Pesquise sobre a empresa na web e gere" if web_search else "Gere"} uma análise com os seguintes scores de 0 a 100:
 
 - **digital_score**: presença digital geral
 - **technology_score**: uso aparente de tecnologia e sistemas
@@ -77,53 +171,26 @@ Responda APENAS em JSON válido, sem markdown, sem texto extra, no seguinte form
 }}
 """
 
-    messages = [{"role": "user", "content": prompt}]
-    response_text = ""
+    ai = await generate(
+        provider=provider,
+        prompt=prompt,
+        model=model,
+        max_output_tokens=max_tokens,
+        timeout=timeout,
+        web_search=web_search,
+        json_schema=ANALYSIS_JSON_SCHEMA,
+    )
+    logger.info(
+        "Análise %s via %s/%s: %s tokens de entrada, %s de saída, %s busca(s) na web",
+        analysis_type, ai.provider, ai.model, ai.input_tokens, ai.output_tokens, ai.search_queries,
+    )
 
-    create_kwargs = {
-        "model": "claude-sonnet-4-6",
-        "max_tokens": 2000,
-        "messages": messages,
-    }
-
-    if analysis_type == "deep":
-        create_kwargs["tools"] = [{
-            "type": "web_search_20260209",
-            "name": "web_search",
-            "max_uses": 3
-        }]
-
-    while True:
-        response = await client.messages.create(**create_kwargs)
-
-        print("stop_reason:", response.stop_reason)
-        print("content types:", [block.type for block in response.content])
-
-        for block in response.content:
-            if hasattr(block, 'type') and block.type == "text":
-                print("text content:", repr(block.text))
-                response_text += block.text
-
-        if response.stop_reason == "end_turn":
-            break
-
-        messages.append({"role": "assistant", "content": response.content})
-
-    if not response_text:
-        raise ValueError("A IA não retornou texto na resposta")
-
-    clean_text = response_text.strip()
-    if clean_text.startswith("```"):
-        clean_text = clean_text.split("```")[1]
-        if clean_text.startswith("json"):
-            clean_text = clean_text[4:]
-    clean_text = clean_text.strip()
-
-    result = json.loads(clean_text)
-
-    result["ai_provider"] = "anthropic"
-    result["ai_model"] = "claude-sonnet-4-6"
-    result["input_tokens"] = response.usage.input_tokens
-    result["output_tokens"] = response.usage.output_tokens
-
+    parsed = parse_analysis(ai.text)
+    result = parsed.model_dump()
+    result["ai_provider"] = ai.provider
+    result["ai_model"] = ai.model
+    result["input_tokens"] = ai.input_tokens
+    result["output_tokens"] = ai.output_tokens
+    result["search_queries"] = ai.search_queries
+    result["search_suggestions_html"] = ai.search_suggestions_html
     return result
